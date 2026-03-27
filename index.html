@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<!-- 2026-03-27 pds  initial prototype — icebox, slotted format grids -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RISC-V Icebox — Format Validator</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+:root {
+  --bg:   #0d0d0d;
+  --bg2:  #111;
+  --dim:  #555;
+  --text: #ddd;
+  --rule: #2a2a2a;
+  --yellow:#ffe000;
+  --green: #00ff88;
+  --cyan:  #00cfff;
+  --red:   #ff4444;
+}
+html, body {
+  background: var(--bg); color: var(--text);
+  font-family: 'Courier New', monospace;
+  min-height: 100vh;
+}
+body { display: flex; flex-direction: column; align-items: center; padding: 12px 10px 60px; }
+
+#masthead {
+  text-align: center; margin-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 10px; width: 100%; max-width: 860px;
+}
+#masthead h1 { font-size: clamp(0.9em,3vw,1.3em); color: var(--cyan); letter-spacing: 2px; }
+#masthead .sub { font-size: 0.62em; color: var(--dim); letter-spacing: 2px; margin-top: 4px; }
+
+#tray2 {
+  display: flex; flex-wrap: wrap; gap: 5px;
+  padding: 8px; background: #111;
+  border: 0.5px solid var(--rule); border-radius: 6px;
+  margin-bottom: 8px; min-height: 44px;
+  width: 100%; max-width: 860px;
+}
+.tray-tile2 {
+  font-size: 13px; font-weight: 700;
+  padding: 4px 8px; border-radius: 5px;
+  border: 2px solid rgba(0,0,0,0.2);
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.2);
+  cursor: grab; white-space: nowrap;
+}
+.tray-tile2:hover { transform: scale(1.1) rotate(-1deg); }
+
+.m-opcode { background:#3C3489; color:#EEEDFE; border-color:#26215C; }
+.m-rd     { background:#0F6E56; color:#E1F5EE; border-color:#085041; }
+.m-rs1    { background:#0C447C; color:#E6F1FB; border-color:#042C53; }
+.m-rs2    { background:#993C1D; color:#FAECE7; border-color:#4A1B0C; }
+.m-funct3 { background:#854F0B; color:#FAEEDA; border-color:#412402; }
+.m-funct7 { background:#3B6D11; color:#EAF3DE; border-color:#173404; }
+.m-imm    { background:#993556; color:#FBEAF0; border-color:#4B1528; }
+
+#fridge2 {
+  width: 100%; max-width: 860px;
+  background: #d4dce4;
+  background-image: radial-gradient(ellipse at 25% 15%, rgba(255,255,255,0.2) 0%, transparent 55%);
+  border-radius: 10px;
+  border: 4px solid #9aaab4;
+  border-bottom: 10px solid #7a8f9c;
+  padding: 10px 8px 8px;
+  position: relative;
+}
+.ice-maker {
+  position: absolute; right: 8px; top: 8px;
+  background: #7a8f9c; border-radius: 6px;
+  padding: 3px 8px; font-size: 9px; color: #d4dce4;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  border: 1px solid #5a6f7c;
+}
+
+.fmt-row {
+  display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+}
+.fmt-label {
+  font-size: 11px; font-weight: 700; width: 18px;
+  text-align: center; color: #5a6a7a;
+}
+.fmt-slots { display: flex; gap: 4px; flex-wrap: nowrap; }
+.slot {
+  border: 2px dashed rgba(0,0,0,0.2);
+  border-radius: 5px; min-width: 52px; height: 34px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; color: rgba(0,0,0,0.3); letter-spacing: 0.04em;
+  position: relative; background: rgba(255,255,255,0.25);
+  transition: border-color 0.15s, background 0.15s;
+}
+.slot.highlight { border-color: rgba(0,0,0,0.45); background: rgba(255,255,255,0.5); }
+.slot.filled { border-style: solid; border-color: rgba(0,0,0,0.2); }
+.slot .placed {
+  font-size: 12px; font-weight: 700;
+  padding: 2px 6px; border-radius: 4px;
+  border: 1.5px solid rgba(0,0,0,0.18);
+  cursor: grab; width: 100%; text-align: center;
+}
+@keyframes shake {
+  0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)}
+}
+.slot .reject { animation: shake 0.3s; }
+
+#controls2 { display:flex; gap:6px; margin: 8px 0 4px; width:100%; max-width:860px; }
+button {
+  font-size: 11px; padding: 4px 10px;
+  border: 0.5px solid #444; border-radius: 4px;
+  background: #111; color: var(--dim);
+  cursor: pointer; font-family: 'Courier New', monospace;
+  letter-spacing: 1px;
+}
+button:hover { color: var(--yellow); border-color: var(--yellow); }
+
+#result2 {
+  font-size: 12px; font-family: 'Courier New', monospace;
+  color: var(--text); background: #111;
+  border: 0.5px solid var(--rule); border-radius: 4px;
+  padding: 7px 10px; min-height: 30px; margin-top: 6px;
+  width: 100%; max-width: 860px;
+}
+</style>
+</head>
+<body>
+
+<div id="masthead">
+  <h1>RISC&#8209;V ICEBOX &mdash; WITH ICE MAKER</h1>
+  <div class="sub">INSTRUCTION FORMAT VALIDATOR &mdash; WRONG FIELD TYPE REJECTED</div>
+</div>
+
+<div id="tray2"></div>
+
+<div id="controls2">
+  <button onclick="clearAll2()">clear all</button>
+  <button onclick="validate2()" style="color:var(--cyan);border-color:var(--cyan);">validate &#9658;</button>
+</div>
+
+<div id="fridge2">
+  <div class="ice-maker">ice maker</div>
+  <div id="format-rows"></div>
+</div>
+<div id="result2">drop tiles into format slots &mdash; wrong type rejected</div>
+
+<script>
+/*
+ * RISC-V Icebox — With Ice Maker
+ * 2026-03-27 pds/claude  initial prototype
+ * Six format grids R/I/S/B/U/J. Wrong field type shakes and rejects.
+ * Click a placed tile to remove it.
+ */
+
+var FORMATS = {
+  R: [
+    {label:'funct7', cls:'m-funct7', vals:['0000000','0100000']},
+    {label:'rs2',    cls:'m-rs2',    vals:['x0','x1','x5','x6','x7','x10','x11','a0','a1','t0','t1','s0']},
+    {label:'rs1',    cls:'m-rs1',    vals:['x0','x1','x2','x5','x10','x11','a0','a1','t0','s0','sp']},
+    {label:'funct3', cls:'m-funct3', vals:['000','001','010','011','100','101','110','111']},
+    {label:'rd',     cls:'m-rd',     vals:['x0','x1','x2','x5','x10','x11','a0','a1','t0','s0','sp','ra']},
+    {label:'opcode', cls:'m-opcode', vals:['ADD','SUB','AND','OR','XOR','SLL','SRL','SRA']},
+  ],
+  I: [
+    {label:'imm[11:0]', cls:'m-imm',    vals:['0','1','4','8','-1','-4','42','100']},
+    {label:'rs1',       cls:'m-rs1',    vals:['x0','x1','x2','x5','x10','x11','a0','a1','t0','s0','sp']},
+    {label:'funct3',    cls:'m-funct3', vals:['000','001','010','011','100','101','110','111']},
+    {label:'rd',        cls:'m-rd',     vals:['x0','x1','x2','x5','x10','x11','a0','a1','t0','s0','sp','ra']},
+    {label:'opcode',    cls:'m-opcode', vals:['ADDI','LW','LH','LB','JALR','ANDI','ORI','XORI']},
+  ],
+  S: [
+    {label:'imm[11:5]', cls:'m-imm',    vals:['0000000','0000001','0000010']},
+    {label:'rs2',       cls:'m-rs2',    vals:['x0','x1','x5','x10','x11','a0','a1','t0','s0']},
+    {label:'rs1',       cls:'m-rs1',    vals:['x0','x2','x5','x10','x11','a0','a1','t0','s0','sp']},
+    {label:'funct3',    cls:'m-funct3', vals:['000','001','010']},
+    {label:'imm[4:0]',  cls:'m-imm',   vals:['00000','00100','01000','01100']},
+    {label:'opcode',    cls:'m-opcode', vals:['SW','SH','SB']},
+  ],
+  B: [
+    {label:'imm[12|10:5]', cls:'m-imm',    vals:['0','4','8','-4','-8','16']},
+    {label:'rs2',          cls:'m-rs2',    vals:['x0','x1','x5','x10','x11','a0','a1','t0','s0']},
+    {label:'rs1',          cls:'m-rs1',    vals:['x0','x1','x2','x5','x10','x11','a0','a1','t0','s0']},
+    {label:'funct3',       cls:'m-funct3', vals:['000','001','100','101','110','111']},
+    {label:'imm[4:1|11]',  cls:'m-imm',   vals:['0','4','8','-4','-8']},
+    {label:'opcode',       cls:'m-opcode', vals:['BEQ','BNE','BLT','BGE','BLTU','BGEU']},
+  ],
+  U: [
+    {label:'imm[31:12]', cls:'m-imm',    vals:['0x00001','0x00010','0x000FF','1','16']},
+    {label:'rd',         cls:'m-rd',     vals:['x0','x1','x2','x5','x10','x11','a0','a1','t0','s0','ra']},
+    {label:'opcode',     cls:'m-opcode', vals:['LUI','AUIPC']},
+  ],
+  J: [
+    {label:'imm[20|10:1|11|19:12]', cls:'m-imm', vals:['0','4','8','16','32','-4','-8']},
+    {label:'rd',    cls:'m-rd',     vals:['x0','x1','ra','a0','a1','t0','s0']},
+    {label:'opcode',cls:'m-opcode', vals:['JAL']},
+  ],
+};
+
+var dragTile = null;
+
+function buildTray2() {
+  var tray = document.getElementById('tray2');
+  var seen = new Set();
+  Object.values(FORMATS).forEach(function(slots) {
+    slots.forEach(function(s) {
+      s.vals.forEach(function(v) {
+        var key = s.cls + v;
+        if (seen.has(key)) return; seen.add(key);
+        var el = document.createElement('div');
+        el.className = 'tray-tile2 ' + s.cls;
+        el.textContent = v;
+        el.dataset.val = v; el.dataset.cls = s.cls;
+        el.addEventListener('mousedown', function(e) { dragTile = {cls:s.cls, val:v}; e.preventDefault(); });
+        el.addEventListener('touchstart', function(e) { dragTile = {cls:s.cls, val:v}; e.preventDefault(); }, {passive:false});
+        tray.appendChild(el);
+      });
+    });
+  });
+}
+
+function buildFormats() {
+  var container = document.getElementById('format-rows');
+  Object.entries(FORMATS).forEach(function(entry) {
+    var fmt = entry[0], slots = entry[1];
+    var row = document.createElement('div');
+    row.className = 'fmt-row';
+    var lbl = document.createElement('div');
+    lbl.className = 'fmt-label'; lbl.textContent = fmt;
+    row.appendChild(lbl);
+    var slotsDiv = document.createElement('div');
+    slotsDiv.className = 'fmt-slots';
+    slots.forEach(function(s, i) {
+      var slot = document.createElement('div');
+      slot.className = 'slot';
+      slot.dataset.fmt = fmt; slot.dataset.idx = i;
+      slot.dataset.fieldCls = s.cls; slot.dataset.label = s.label;
+      slot.style.minWidth = s.label.length > 6 ? '76px' : '52px';
+      slot.textContent = s.label;
+      slot.addEventListener('mouseenter', function() { if (dragTile) slot.classList.add('highlight'); });
+      slot.addEventListener('mouseleave', function() { slot.classList.remove('highlight'); });
+      slot.addEventListener('mouseup', function() { dropOnSlot(slot); });
+      slot.addEventListener('touchend', function(e) {
+        var pt = e.changedTouches[0];
+        var el = document.elementFromPoint(pt.clientX, pt.clientY);
+        if (el && el.closest('.slot')) dropOnSlot(el.closest('.slot'));
+      });
+      slotsDiv.appendChild(slot);
+    });
+    row.appendChild(slotsDiv);
+    container.appendChild(row);
+  });
+}
+
+document.addEventListener('mouseup',  function() { dragTile = null; document.querySelectorAll('.slot').forEach(function(s){s.classList.remove('highlight');}); });
+document.addEventListener('touchend', function() { dragTile = null; });
+
+function dropOnSlot(slot) {
+  if (!dragTile) return;
+  var expected = slot.dataset.fieldCls;
+  if (dragTile.cls !== expected) {
+    slot.classList.add('reject');
+    setTimeout(function(){ slot.classList.remove('reject'); }, 350);
+    document.getElementById('result2').textContent =
+      'wrong field: ' + dragTile.val + ' is ' + dragTile.cls.replace('m-','') +
+      ' \u2014 this slot wants ' + expected.replace('m-','');
+    dragTile = null; return;
+  }
+  slot.classList.add('filled'); slot.innerHTML = '';
+  var placed = document.createElement('div');
+  placed.className = 'placed ' + dragTile.cls;
+  placed.textContent = dragTile.val;
+  placed.addEventListener('click', function() {
+    slot.classList.remove('filled'); slot.innerHTML = '';
+    slot.textContent = slot.dataset.label;
+    updateResult2();
+  });
+  slot.appendChild(placed);
+  dragTile = null;
+  updateResult2();
+}
+
+function updateResult2() {
+  var filled = Array.from(document.querySelectorAll('.slot.filled'));
+  if (filled.length === 0) { document.getElementById('result2').textContent = 'drop tiles into format slots \u2014 wrong type rejected'; return; }
+  var parts = filled.map(function(s){ return s.querySelector('.placed').textContent; });
+  document.getElementById('result2').textContent = parts.join('  ');
+}
+
+function clearAll2() {
+  document.querySelectorAll('.slot').forEach(function(s) {
+    s.classList.remove('filled','highlight');
+    s.innerHTML = ''; s.textContent = s.dataset.label;
+  });
+  document.getElementById('result2').textContent = 'drop tiles into format slots \u2014 wrong type rejected';
+}
+
+function validate2() {
+  var filled = Array.from(document.querySelectorAll('.slot.filled'));
+  var empty  = Array.from(document.querySelectorAll('.slot:not(.filled)'));
+  if (filled.length === 0) { document.getElementById('result2').textContent = 'nothing placed yet.'; return; }
+  var parts = filled.map(function(s){ return s.querySelector('.placed').textContent; });
+  var msg = parts.join('  ');
+  if (empty.length > 0) {
+    msg += '\nmissing: ' + empty.map(function(s){return s.dataset.label;}).join(', ');
+  } else {
+    msg += '\nall slots filled!';
+  }
+  document.getElementById('result2').textContent = msg;
+}
+
+buildTray2();
+buildFormats();
+</script>
+</body>
+</html>
