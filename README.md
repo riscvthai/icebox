@@ -2,7 +2,7 @@
 
 **RISC-V instruction format validator** — slot fields into the correct positions, wrong type rejected.
 
-*Status: concept / stub — not yet implemented*
+*Status: prototype now exists and is deployable*
 
 \---
 
